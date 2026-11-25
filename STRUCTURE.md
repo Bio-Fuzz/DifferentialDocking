@@ -1,0 +1,116 @@
+# Differential Docking
+
+This file `STRUCTURE.md` contains the structural guidelines to building a tool that performs differential fuzz testing on various protein docking simulators.
+
+```
+dockers/                    > docker sources are fetched by build.sh, not committed
+    versions.txt            > pinned name, category, url, commit (git) or sha256 (tarball)
+    patches/                > committed patches, applied by build.sh
+        <docker>/*.patch
+    deps/                   > shared dependency builds (fftw, boost, openbabel, ...) (not committed)
+    protein-ligand/
+        AutoDock-Vina/      > (not committed)
+        gnina/              > (not committed)
+        qvina/              > (not committed)
+        rDock/              > (not committed)
+        *others TBD*
+        build.sh            > fetch, checkout pinned commit, patch, build plain + instrumented
+    protein-protein/
+        MEGADOCK/           > (not committed)
+        FRODOCK/            > (not committed)
+        *others TBD*
+        build.sh
+    *others TBD*
+adapters/                   > one wrapper per docker: fixed seed, 1 thread, minimal search,
+    vina.sh                   prints results in the common format (see below)
+    qvina.sh
+    gnina.sh
+    rdock.sh
+    megadock.sh
+    frodock.sh
+fuzzer/
+    src/
+        diff-dock.c         > main loop: pick input, mutate, run, evaluate
+        diff-dock-init.c    > load config, corpus, set up output dirs
+        diff-dock-run.c     > write input files, run each adapter (with timeout)
+        diff-dock-parse.c   > parse adapter output into a result struct
+        diff-dock-feedback.c> turn results into feature IDs (outcome tuple, buckets, stderr hashes)
+        diff-dock-bitmap.c  > novelty map of feature IDs; "new feature" => keep input
+        diff-dock-oracle.c  > decide if a divergence is a finding => save to out/<campaign>/findings/
+        diff-dock-stats.c   > status output, stats file
+    include/
+        diff-dock.h
+    Makefile
+    README.md
+corpus/                     > seed inputs, one campaign per category
+    protein-ligand/         > fixed receptor + box, fuzzed ligand files
+    protein-protein/
+out/                        > campaign output (not committed)
+    <campaign>/
+        queue/              > kept (interesting) inputs
+        findings/           > inputs the oracle flagged, with per-docker results
+        stats               > stats file
+scripts/
+    fuzz.sh                 > launch a campaign
+    triage.sh               > re-run a finding, show per-docker diff
+AFLplusplus/                > reference only, pinned in versions.txt (not committed)
+docs/                       > project notes and documentation
+README.md
+STRUCTURE.md
+AGENTS.md
+CLAUDE.md                   > imports AGENTS.md and STRUCTURE.md
+```
+
+## Fetching and building dockers
+
+Each `build.sh` is idempotent and, for every entry in `versions.txt` in its category:
+1. Clones the repo (or downloads the tarball and checks its sha256) if not present.
+2. Checks out the pinned commit.
+3. Applies `patches/<docker>/*.patch` (skipped if already applied).
+4. Builds the plain and the instrumented binaries.
+
+Every finding is tied to the exact versions in `versions.txt`.
+
+## Fuzz input
+
+One campaign = one category + one fixed receptor + one fixed config.
+One fuzz input = one ligand file (protein-ligand) or one ligand protein file (protein-protein).
+The receptor and config (search box, etc.) stay fixed for the whole campaign.
+
+## Adapter interface
+
+```
+adapters/<docker>.sh <receptor> <ligand> <config> <workdir>
+```
+
+- `config`: per-campaign file (e.g. search box for protein-ligand); adapters may ignore it.
+- `workdir`: empty scratch directory for this run; the adapter writes all files there.
+- Exit code `0` = results printed (even if the docker failed). Non-zero = the adapter itself is broken.
+- A docker killed by a signal (exit code > 128) is reported as `status=crash`.
+- The fuzzer enforces the timeout: it runs each adapter in its own process group and kills the group,
+  then records `status=timeout` itself.
+
+## Common adapter output
+
+Each adapter prints one `key=value` per line to stdout:
+
+```
+status=ok|parse_error|crash|timeout
+score=<best score, tool units>
+poses=<number of poses>
+atoms=<atoms read from input>
+pose=<path to best pose file>
+```
+
+stderr is kept separately and hashed (after normalization) as a feedback feature.
+
+## Feedback vs. oracle
+
+- **Feedback** (what inputs to keep): an input is interesting if it produces a feature not seen before:
+  - per-docker outcome tuple, e.g. `(vina=ok, qvina=parse_error)`
+  - bucketed score delta (only between related tools, e.g. Vina/QVina)
+  - bucketed pose RMSD between dockers
+  - normalized stderr message hashes
+  - atom / pose count mismatches
+  - code coverage (optional, later) feeds the same novelty map
+- **Oracle** (what is a bug): crash, timeout, accept/reject mismatch, or divergence above a fixed threshold.
