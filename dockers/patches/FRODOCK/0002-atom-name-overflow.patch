@@ -1,0 +1,40 @@
+diff --git a/src/libpdb/ResIni.cpp b/src/libpdb/ResIni.cpp
+index 3b69c15..6f575dd 100644
+--- a/src/libpdb/ResIni.cpp
++++ b/src/libpdb/ResIni.cpp
+@@ -16513,13 +16513,13 @@ void aa_iupac2pqr() {
+   strcpy( AA[LYS].atom[19].atom_name, " HD3" );
+   strcpy( AA[LYS].atom[20].atom_name, " HE2" );
+   strcpy( AA[LYS].atom[21].atom_name, " HE3" );
+-  strcpy( AA[LYS].atom[23].atom_name, " H2  " );
++  strcpy( AA[LYS].atom[23].atom_name, " H2 " );
+   strcpy( AA[LYS].atom[24].atom_name, " H3 " );
+ 
+ //LYN
+ 
+   strcpy( AA[LYN].atom[10].atom_name, " HZ1" );
+-  strcpy( AA[LYN].atom[11].atom_name, " HZ2 " );
++  strcpy( AA[LYN].atom[11].atom_name, " HZ2" );
+   strcpy( AA[LYN].atom[12].atom_name, " HA " );
+   strcpy( AA[LYN].atom[13].atom_name, " HB2" );
+   strcpy( AA[LYN].atom[14].atom_name, " HB3" );
+@@ -16528,7 +16528,7 @@ void aa_iupac2pqr() {
+   strcpy( AA[LYN].atom[17].atom_name, " HD2" );
+   strcpy( AA[LYN].atom[18].atom_name, " HD3" );
+   strcpy( AA[LYN].atom[19].atom_name, " HE2" );
+-  strcpy( AA[LYN].atom[20].atom_name, " HE3 " );
++  strcpy( AA[LYN].atom[20].atom_name, " HE3" );
+   strcpy( AA[LYN].atom[22].atom_name, " H2 " );
+   strcpy( AA[LYN].atom[23].atom_name, " H3 " );
+ 
+@@ -21769,8 +21769,8 @@ void change_H_names(ConventionNames opt) {
+ 		strcpy( AA[MET].atom[15].atom_name, " HE2" );
+ 		strcpy( AA[MET].atom[16].atom_name, " HE3" );
+ 		strcpy( AA[MET].atom[17].atom_name, " OXT" );
+-		strcpy( AA[MET].atom[18].atom_name, " H2  " );
+-		strcpy( AA[MET].atom[19].atom_name, " H3  " );
++		strcpy( AA[MET].atom[18].atom_name, " H2 " );
++		strcpy( AA[MET].atom[19].atom_name, " H3 " );
+ 		break;
+ 	}
+ 	// MSE M

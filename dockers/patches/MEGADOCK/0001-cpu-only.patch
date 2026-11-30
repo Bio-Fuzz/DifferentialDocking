@@ -1,0 +1,13 @@
+diff --git a/Makefile b/Makefile
+index ae1c6d8..c91f782 100644
+--- a/Makefile
++++ b/Makefile
+@@ -20,7 +20,7 @@ OMPFLAG           ?= -fopenmp
+ # Environment settings                         #
+ #----------------------------------------------#
+ 
+-USE_GPU    := 1
++USE_GPU    := 0
+  # (If you do not use GPU, please set the value as 0 or comment out of the line.)
+ 
+ USE_MPI    := 0

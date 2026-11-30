@@ -1,0 +1,1 @@
+# protein-protein campaigns need no per-campaign settings yet; adapters ignore this file.

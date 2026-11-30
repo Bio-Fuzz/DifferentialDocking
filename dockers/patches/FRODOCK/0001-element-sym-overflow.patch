@@ -1,0 +1,13 @@
+diff --git a/src/libpdb/include/Atomo.h b/src/libpdb/include/Atomo.h
+index 3f5d32b..77736de 100644
+--- a/src/libpdb/include/Atomo.h
++++ b/src/libpdb/include/Atomo.h
+@@ -85,7 +85,7 @@ extern int num_atom_type;
+   Tname name;
+   /// Symbol
+   Symbol symbol;
+-  char sym[2];
++  char sym[3]; // 2 chars + NUL
+   /// Group
+   int group;
+   /// Period

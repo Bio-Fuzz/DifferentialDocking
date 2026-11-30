@@ -1,0 +1,11 @@
+# Pinned versions. Every finding is tied to these exact versions.
+# ref = git commit (for .git urls) or sha256 (for tarballs).
+# category "deps" lands in dockers/deps/.
+# name          category         url                                               ref
+fftw-3.3.11     deps             https://www.fftw.org/fftw-3.3.11.tar.gz           5630c24cdeb33b131612f7eb4b1a9934234754f9f388ff8617458d0be6f239a1
+MEGADOCK        protein-protein  https://github.com/akiyamalab/MEGADOCK.git        87c8432494e0b05daaa17f191c15a56a6840a42d
+FRODOCK         protein-protein  https://github.com/chaconlab/FRODOCK.git          bb32f4800696524f2ecee036bef55b478368938d
+AutoDock-Vina   protein-ligand   https://github.com/forlilab/AutoDock-Vina.git     bb64e5e26b520569a86360d69248069b5e665b3f
+qvina           protein-ligand   https://github.com/QVina/qvina.git                f4bb3b1073a0d50bb2f1fdd14d38594f937602ee
+gnina           protein-ligand   https://github.com/gnina/gnina.git                0002d8b59bbc62aa1d1ff165cacc79e76b0d4452
+rDock           protein-ligand   https://github.com/CBDD/rDock.git                 ee5226da575306d2b321473a94ff4491e591b347

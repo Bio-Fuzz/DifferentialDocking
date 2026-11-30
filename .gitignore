@@ -1,0 +1,11 @@
+# Fetched and built by dockers/*/build.sh (pinned in dockers/versions.txt)
+dockers/deps/
+dockers/protein-ligand/*/
+dockers/protein-protein/*/
+dockers/build.log
+
+# Fuzzer build and campaign output
+fuzzer/build/
+fuzzer/diff-dock
+fuzzer/diff-dock-debug
+out/
