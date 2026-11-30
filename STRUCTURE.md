@@ -5,6 +5,8 @@ This file `STRUCTURE.md` contains the structural guidelines to building a tool t
 ```
 dockers/                    > docker sources are fetched by build.sh, not committed
     versions.txt            > pinned name, category, url, commit (git) or sha256 (tarball)
+    common.sh               > shared fetch / pin / patch / fftw helpers, sourced by build.sh
+    build.log               > build output (not committed)
     patches/                > committed patches, applied by build.sh
         <docker>/*.patch
     deps/                   > shared dependency builds (fftw, boost, openbabel, ...) (not committed)
@@ -14,7 +16,7 @@ dockers/                    > docker sources are fetched by build.sh, not commit
         qvina/              > (not committed)
         rDock/              > (not committed)
         *others TBD*
-        build.sh            > fetch, checkout pinned commit, patch, build plain + instrumented
+        build.sh            > fetch, checkout pinned commit, patch, build
     protein-protein/
         MEGADOCK/           > (not committed)
         FRODOCK/            > (not committed)
@@ -22,7 +24,8 @@ dockers/                    > docker sources are fetched by build.sh, not commit
         build.sh
     *others TBD*
 adapters/                   > one wrapper per docker: fixed seed, 1 thread, minimal search,
-    vina.sh                   prints results in the common format (see below)
+    lib.sh                    prints results in the common format (see below); lib.sh = shared helpers
+    vina.sh
     qvina.sh
     gnina.sh
     rdock.sh
@@ -32,6 +35,7 @@ fuzzer/
     src/
         diff-dock.c         > main loop: pick input, mutate, run, evaluate
         diff-dock-init.c    > load config, corpus, set up output dirs
+        diff-dock-mutate.c  > text-aware mutators (numbers, lines, bytes, splicing)
         diff-dock-run.c     > write input files, run each adapter (with timeout)
         diff-dock-parse.c   > parse adapter output into a result struct
         diff-dock-feedback.c> turn results into feature IDs (outcome tuple, buckets, stderr hashes)
@@ -44,16 +48,20 @@ fuzzer/
     README.md
 corpus/                     > seed inputs, one campaign per category
     protein-ligand/         > fixed receptor + box, fuzzed ligand files
-    protein-protein/
+        campaign.conf       > receptor, config, seeds dir, dockers (name=adapter:group), thresholds
+        receptor.pdbqt
+        config.txt          > search box
+        seeds/
+    protein-protein/        > same layout (receptor.pdb)
 out/                        > campaign output (not committed)
     <campaign>/
         queue/              > kept (interesting) inputs
         findings/           > inputs the oracle flagged, with per-docker results
         stats               > stats file
+        .work/              > per-docker scratch dirs, current input, adapter caches
 scripts/
     fuzz.sh                 > launch a campaign
     triage.sh               > re-run a finding, show per-docker diff
-AFLplusplus/                > reference only, pinned in versions.txt (not committed)
 docs/                       > project notes and documentation
 README.md
 STRUCTURE.md
@@ -67,7 +75,7 @@ Each `build.sh` is idempotent and, for every entry in `versions.txt` in its cate
 1. Clones the repo (or downloads the tarball and checks its sha256) if not present.
 2. Checks out the pinned commit.
 3. Applies `patches/<docker>/*.patch` (skipped if already applied).
-4. Builds the plain and the instrumented binaries.
+4. Builds the binaries.
 
 Every finding is tied to the exact versions in `versions.txt`.
 
@@ -112,5 +120,4 @@ stderr is kept separately and hashed (after normalization) as a feedback feature
   - bucketed pose RMSD between dockers
   - normalized stderr message hashes
   - atom / pose count mismatches
-  - code coverage (optional, later) feeds the same novelty map
 - **Oracle** (what is a bug): crash, timeout, accept/reject mismatch, or divergence above a fixed threshold.
