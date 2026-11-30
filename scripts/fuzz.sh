@@ -11,8 +11,11 @@ name="${1:-$cat}"; [ $# -gt 0 ] && shift
 conf="$ROOT/corpus/$cat/campaign.conf"
 [ -f "$conf" ] || { echo "fuzz: no $conf" >&2; exit 1; }
 
-RECEPTOR= CONFIG= SEEDS= DOCKERS= TIMEOUT=120 SCORE_DELTA=0 RMSD=0
+RECEPTOR= CONFIG= SEEDS= DOCKERS= TIMEOUT=120 SCORE_DELTA=0 RMSD=0 ALLOW_IMPLAUSIBLE=0
 source "$conf"
+# Campaigns whose divergence oracles are off have nothing left to find on valid molecules,
+# so they opt back in to impossible ones (see campaign.conf).
+[ "$ALLOW_IMPLAUSIBLE" = 1 ] && set -- -a "$@"
 
 make -s -C "$ROOT/fuzzer" || exit 1
 mkdir -p "$ROOT/out"

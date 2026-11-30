@@ -33,5 +33,23 @@ out/<name>/
 ```
 
 Finding reasons: `crash-<docker>`, `timeout-<docker>`, `reject-<dockers>` (some dockers accepted
-the input, these rejected it), `badscore-<docker>` (NaN/inf score), `score-<a>-<b>` (related
-tools disagree by more than `-S`), `rmsd-<a>-<b>` (poses differ by more than `-R` Å).
+the input, these rejected it), `badscore-<docker>` (NaN/inf score), `noverify-<docker>` (reported
+success for a physically impossible molecule), `score-<a>-<b>` (related tools disagree by more
+than `-S`), `rmsd-<a>-<b>` (poses differ by more than `-R` Å).
+
+## Possible vs impossible molecules
+
+About half of all mutants are not physically possible (overlapping atoms, an atom flung into
+space, an `inf` coordinate). A *disagreement* about such a molecule means nothing, because it
+has no correct answer, so by default they are re-mutated instead of docked — each one would
+otherwise cost a full docking run. Impossible input is still how parser and memory-safety bugs
+are found, so `-a` runs them anyway; `ALLOW_IMPLAUSIBLE` in `campaign.conf` sets this per
+campaign (on for protein-protein, off for protein-ligand).
+
+Either way, crashes are reported whatever the input was, while score/RMSD divergence is only
+reported for a molecule that could exist. Every finding records `plausible=yes|no (<why>)`.
+
+```sh
+fuzzer/diff-dock -V corpus/protein-ligand/seeds/1iep_ligand.pdbqt   # verdict for one file
+scripts/fuzz.sh protein-ligand hunt -a                              # include impossible ones
+```

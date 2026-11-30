@@ -22,9 +22,28 @@ static void usage(const char *argv0)
         "  -S delta              oracle: score delta within a group (default 3.0, 0 = off)\n"
         "  -R angstrom           oracle: pose RMSD between any two dockers (default 0 = off)\n"
         "  -m n                  mutants per queue pick (default 8)\n"
-        "  -n execs              stop after this many executions (default 0 = never)\n",
+        "  -n execs              stop after this many executions (default 0 = never)\n"
+        "  -a                    also run physically impossible molecules. Costs a full\n"
+        "                        docking run each, but it is what finds parser and\n"
+        "                        memory-safety bugs (default: skip them pre-dock)\n"
+        "  -V file               print the plausibility verdict for one file and exit\n",
         argv0, MAX_DOCKERS);
     exit(2);
+}
+
+/* -V: report whether one file's molecule is possible. Exits 0 if it is, 1 if not, so it
+ * can be used to check the corpus from a script. */
+static void verdict_and_exit(const char *path)
+{
+    struct buf b = {0};
+    if (buf_read_file(&b, path) < 0)
+        die("cannot read %s", path);
+    struct plaus p;
+    plausibility_check(&b, file_ext(path), &p);
+    printf("%s: %s%s%s\n", path, p.ok ? "plausible" : "implausible",
+           p.ok ? "" : ": ", p.ok ? "" : p.why);
+    free(b.d);
+    exit(p.ok ? 0 : 1);
 }
 
 static void copy_str(char *dst, size_t cap, const char *src, const char *what)
@@ -66,8 +85,11 @@ void init_parse_args(struct state *s, int argc, char **argv)
     s->rng = 1;
     s->score_thresh = 3.0;
     s->mutants_per_pick = 8;
+    /* Default: don't waste a docking run on a molecule that cannot exist. -a turns that
+     * off for parser and memory-safety hunting, where impossible input is the point. */
+    s->require_plausible = 1;
 
-    while ((opt = getopt(argc, argv, "i:o:r:c:d:t:s:S:R:m:n:h")) != -1) {
+    while ((opt = getopt(argc, argv, "i:o:r:c:d:t:s:S:R:m:n:aV:h")) != -1) {
         switch (opt) {
         case 'i': copy_str(s->in_dir, sizeof s->in_dir, optarg, "-i"); break;
         case 'o': copy_str(s->out_dir, sizeof s->out_dir, optarg, "-o"); break;
@@ -80,6 +102,8 @@ void init_parse_args(struct state *s, int argc, char **argv)
         case 'R': s->rmsd_thresh = strtod(optarg, NULL); break;
         case 'm': s->mutants_per_pick = atoi(optarg); break;
         case 'n': s->max_execs = strtoull(optarg, NULL, 10); break;
+        case 'a': s->require_plausible = 0; break;
+        case 'V': verdict_and_exit(optarg); break;
         default: usage(argv[0]);
         }
     }

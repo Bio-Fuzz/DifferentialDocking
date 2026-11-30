@@ -19,10 +19,11 @@ void stats_write(const struct state *s)
         return;
     double t = elapsed_s(s);
     fprintf(f, "run_time=%.0f\nexecs=%llu\nexecs_per_min=%.2f\nqueue=%zu\nfeatures=%llu\n"
-               "findings=%llu\ndup_findings=%llu\nadapter_errors=%llu\n",
+               "findings=%llu\ndup_findings=%llu\nadapter_errors=%llu\nimplausible=%llu\n",
             t, (unsigned long long)s->execs, t > 0 ? (double)s->execs * 60.0 / t : 0, s->nqueue,
             (unsigned long long)s->features, (unsigned long long)s->findings,
-            (unsigned long long)s->dup_findings, (unsigned long long)s->adapter_errors);
+            (unsigned long long)s->dup_findings, (unsigned long long)s->adapter_errors,
+            (unsigned long long)s->implausible);
     for (int st = ST_OK; st <= ST_ADAPTER_ERROR; st++)
         fprintf(f, "results_%s=%u\n", status_name((enum status)st), s->st_count[st]);
     for (int i = 0; i < s->ndockers; i++)
@@ -57,6 +58,9 @@ void stats_show(struct state *s, const struct result *res, int force)
 
 void stats_final(const struct state *s)
 {
-    fprintf(stderr, "diff-dock: done. %llu execs, %zu queue entries, %llu findings in %s/findings\n",
-            (unsigned long long)s->execs, s->nqueue, (unsigned long long)s->findings, s->out_dir);
+    fprintf(stderr, "diff-dock: done. %llu execs, %zu queue entries, %llu findings in %s/findings\n"
+                    "diff-dock: %llu mutants were physically impossible (%s)\n",
+            (unsigned long long)s->execs, s->nqueue, (unsigned long long)s->findings, s->out_dir,
+            (unsigned long long)s->implausible,
+            s->require_plausible ? "skipped before docking" : "run anyway, -a");
 }

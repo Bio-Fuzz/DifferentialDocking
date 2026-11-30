@@ -28,6 +28,33 @@ When working on this project, follow these rules:
 - Findings are deduplicated by signature (reason + the culprit's normalized stderr hash).
 - Seeds must be accepted by every docker in the campaign (e.g. no macrocycle `G0`/`CG0` atoms:
   QVina 2.1 does not support them).
+- Plausibility (`diff-dock-plausibility.c`) does two separate jobs:
+  - **Gates the oracle.** Crash/timeout/reject/`noverify` are reported whatever the input was;
+    score/RMSD divergence is reported only for a possible molecule, since an impossible one has
+    no correct score to disagree about. This gate is always on, in both modes.
+  - **Gates the mutator**, by default: an impossible mutant is re-mutated rather than docked,
+    because it costs a full docking run and can only yield findings the gate discards. Roughly
+    half of all mutants are impossible, so this is a large throughput win, and it keeps the
+    queue inside the valid region where it compounds.
+  - `-a` turns the mutator gate off for parser and memory-safety hunting, where impossible
+    input is the whole point. Set per campaign via `ALLOW_IMPLAUSIBLE` in `campaign.conf`:
+    on for protein-protein (both divergence oracles are off there, so valid molecules would
+    leave it with almost nothing to report), off for protein-ligand.
+  - `noverify` can only fire under `-a`, since it needs an impossible input.
+  - Thresholds are set outside what real chemistry reaches, so a legitimate input cannot trip
+    them: 0.7 A min separation (shortest real bond is H-H at 0.74 A), 2.2 A bonding distance
+    (longest common single bonds ~2.05-2.14 A), 9999.999 A coordinate limit (PDB's own
+    8-char field), 200 A span, 5000 atoms (bounds the O(n^2) geometry pass; our seeds are
+    40 and 558 atoms).
+  - Known limits, acceptable for this corpus: a lone metal ion would look `stranded-atom`,
+    metal coordination bonds reach 2.4 A, and the ROOT/BRANCH check applies to ligand PDBQT
+    only (a rigid receptor PDBQT has no torsion tree). Only the mutated ligand is checked.
+  - `diff-dock` warns if a *seed* is implausible, since that means the check is too strict.
+- Coverage instrumentation was considered as an alternative and rejected: the dockers validate
+  syntax, not physics, so an impossible molecule reaches the deepest numeric code and coverage
+  would *reward* it (`out/test-pp/.../crash-frodock`: an `inf` coordinate, which MEGADOCK
+  docked to completion). Coverage answers "what to keep" (feedback), not "what is a bug"
+  (oracle), and it also saturates in mostly-numeric code.
 
 ## Conventions
 Priorities: throughput first, then ease of use. No Python in the fuzzing loop.
@@ -44,6 +71,11 @@ Priorities: throughput first, then ease of use. No Python in the fuzzing loop.
   (system Boost), rDock (system libpopt; run with `LD_LIBRARY_PATH=rDock/lib RBT_ROOT=rDock`).
   QVina uses the upstream prebuilt `qvina/bin/qvina2.1`.
 - Adapters: vina, qvina, megadock, frodock. Fuzzer, `fuzz.sh`, and `triage.sh` work end to end.
+- Plausibility check is in and verified: all 4 seeds pass, and all 8 previously saved findings
+  are flagged impossible across 6 distinct reasons.
+- Metamorphic mode (score must not change under transformations that preserve the molecule,
+  e.g. reformatting a number or rotating the ligand) is designed but **not implemented**.
+  It needs no plausibility check, because a transformation of a valid seed stays valid.
 - Patches: MEGADOCK `USE_GPU=0`. FRODOCK: two upstream buffer overflows fixed (`char sym[2]` in
   `Atomo.h`; 5-char atom names in `ResIni.cpp`), so FRODOCK runs with fortify on and still aborts on new overflows.
 - No rDock adapter yet. Not yet built: gnina (needs CUDA, OpenBabel, libmolgrid).

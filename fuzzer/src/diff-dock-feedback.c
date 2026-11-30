@@ -11,7 +11,7 @@
 
 /* Feature kinds; mixed into the hash so different kinds never share an ID by design. */
 enum { F_OUTCOME = 1, F_STATUS, F_STDERR, F_POSES, F_ATOMS, F_SCORE_CLASS,
-       F_SCORE_DELTA, F_RMSD, F_RMSD_NA, F_ATOMS_MISMATCH, F_SCORE_MISSING };
+       F_SCORE_DELTA, F_RMSD, F_RMSD_NA, F_ATOMS_MISMATCH, F_SCORE_MISSING, F_PLAUS };
 
 static uint32_t feature(int kind, int a, int b, long v)
 {
@@ -68,7 +68,8 @@ out:
     return r;
 }
 
-size_t feedback_features(const struct state *s, const struct result *res, uint32_t *feat)
+size_t feedback_features(const struct state *s, const struct result *res,
+                         const struct plaus *p, uint32_t *feat)
 {
     size_t n = 0;
     int nd = s->ndockers;
@@ -78,6 +79,10 @@ size_t feedback_features(const struct state *s, const struct result *res, uint32
     for (int i = 0; i < nd; i++)
         tuple = tuple * 8 + res[i].st;
     feat[n++] = feature(F_OUTCOME, 0, 0, tuple);
+
+    /* A new way of being impossible is new behaviour worth keeping, so the queue explores
+     * both sides of the plausibility boundary. */
+    feat[n++] = feature(F_PLAUS, 0, 0, p->ok ? 0 : (long)hash32(p->why, strlen(p->why), 0));
 
     for (int i = 0; i < nd; i++) {
         const struct result *r = &res[i];
@@ -109,5 +114,5 @@ size_t feedback_features(const struct state *s, const struct result *res, uint32
             feat[n++] = rmsd < 0 ? feature(F_RMSD_NA, i, j, 0) : feature(F_RMSD, i, j, bucket_dist(rmsd));
         }
     }
-    return n;   /* at most 1 + 5*8 + 3*28 = 125 < MAX_FEATURES */
+    return n;   /* at most 2 + 5*8 + 3*28 = 126 < MAX_FEATURES */
 }

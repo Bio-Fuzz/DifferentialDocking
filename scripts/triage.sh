@@ -14,6 +14,8 @@ trap 'rm -rf "$work"' EXIT
 
 echo "finding: $f"
 sed -n 's/^reason=/reason:  /p' "$f/results.txt"
+# Impossible molecule => treat it as a parser/memory-safety bug, not a numerics one.
+sed -n 's/^plausible=/possible molecule: /p' "$f/results.txt"
 
 # Docker sections in results.txt: "[name]" followed by "adapter=<path>".
 awk '/^\[/ { n = substr($0, 2, length($0) - 2) } /^adapter=/ { print n, substr($0, 9) }' \

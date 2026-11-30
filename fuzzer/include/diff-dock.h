@@ -43,6 +43,14 @@ struct result {
     double secs;
 };
 
+/* Verdict on whether one input's molecule is physically possible. Crashes are reported
+ * either way; score/RMSD divergence is only reported when ok, because an impossible
+ * molecule has no correct score to disagree about. */
+struct plaus {
+    int ok;
+    char why[64];              /* "" when ok, else e.g. "atom-clash" */
+};
+
 struct queue_entry {
     char path[PATH_MAX];
     char ext[16];              /* file extension incl. dot, e.g. ".pdbqt" */
@@ -62,6 +70,7 @@ struct state {
     double rmsd_thresh;        /* oracle: pose RMSD between any pair, 0 = off */
     uint64_t max_execs;        /* 0 = unlimited */
     int mutants_per_pick;
+    int require_plausible;     /* default 1; -a runs impossible molecules too */
 
     /* queue */
     struct queue_entry *queue;
@@ -72,7 +81,7 @@ struct state {
     uint8_t sigs[MAP_SIZE];
 
     /* stats */
-    uint64_t execs, findings, dup_findings, features, adapter_errors;
+    uint64_t execs, findings, dup_findings, features, adapter_errors, implausible;
     uint64_t start_ms, last_find_ms, last_new_ms;
     unsigned st_count[ST_ADAPTER_ERROR + 1];
 };
@@ -110,8 +119,12 @@ const char *status_name(enum status st);
 void parse_result(const struct docker *d, struct result *r);
 int  read_pose(const char *path, double **xyz, size_t *n);
 
+/* diff-dock-plausibility.c */
+void plausibility_check(const struct buf *in, const char *ext, struct plaus *p);
+
 /* diff-dock-feedback.c */
-size_t feedback_features(const struct state *s, const struct result *res, uint32_t *feat);
+size_t feedback_features(const struct state *s, const struct result *res,
+                         const struct plaus *p, uint32_t *feat);
 double pose_rmsd(const struct result *a, const struct result *b);   /* <0 = not comparable */
 
 /* diff-dock-bitmap.c */
@@ -120,7 +133,7 @@ int  bitmap_test_and_set(uint8_t *map, uint32_t id);                /* 1 if newl
 
 /* diff-dock-oracle.c */
 int  oracle_check(struct state *s, const struct buf *input, const char *ext,
-                  const struct result *res);
+                  const struct result *res, const struct plaus *p);
 
 /* diff-dock-stats.c */
 void stats_show(struct state *s, const struct result *res, int force);

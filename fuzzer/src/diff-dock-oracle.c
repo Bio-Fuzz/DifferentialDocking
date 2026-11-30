@@ -2,7 +2,12 @@
  *
  * Reasons: a docker crashed or timed out; dockers disagree on accepting the input
  * (some ok, some parse_error); a docker accepted the input but reported a non-finite
- * score; related dockers' scores differ by more than -S; poses differ by more than -R.
+ * score; a docker reported success for a physically impossible molecule; related dockers'
+ * scores differ by more than -S; poses differ by more than -R.
+ *
+ * The plausibility verdict gates only the last two. A crash, a hang or an accept/reject
+ * split is a bug whatever the input was, but "these two scores disagree" means nothing
+ * when the molecule cannot exist, so those findings need a possible molecule first.
  *
  * Findings are deduplicated by signature (reason + the culprit's stderr hash), so the
  * same crash hit by many inputs is saved once and counted as a duplicate after that. */
@@ -29,7 +34,8 @@ static void add(struct reason *r, int *n, uint32_t sig, const char *fmt, const c
 }
 
 static void save_finding(struct state *s, const struct buf *input, const char *ext,
-                         const struct result *res, const struct reason *rs, int nr)
+                         const struct result *res, const struct reason *rs, int nr,
+                         const struct plaus *pl)
 {
     char dir[PATH_MAX], p[2 * PATH_MAX];
     snprintf(dir, sizeof dir, "%s/findings/id:%06llu,%s", s->out_dir,
@@ -48,6 +54,12 @@ static void save_finding(struct state *s, const struct buf *input, const char *e
     fprintf(f, "# receptor=%s\n# config=%s\n", s->receptor, s->config);
     for (int k = 0; k < nr; k++)
         fprintf(f, "reason=%s\n", rs[k].text);
+    /* Tells the reader at a glance whether this is a parser bug (impossible input) or a
+     * numerics bug (possible input), which decides how to triage it. */
+    if (pl->ok)
+        fprintf(f, "plausible=yes\n");
+    else
+        fprintf(f, "plausible=no (%s)\n", pl->why);
     for (int i = 0; i < s->ndockers; i++) {
         const struct docker *d = &s->dockers[i];
         const struct result *r = &res[i];
@@ -79,10 +91,13 @@ static void save_finding(struct state *s, const struct buf *input, const char *e
     fclose(f);
 }
 
-int oracle_check(struct state *s, const struct buf *input, const char *ext, const struct result *res)
+int oracle_check(struct state *s, const struct buf *input, const char *ext,
+                 const struct result *res, const struct plaus *p)
 {
     struct reason rs[MAX_REASONS];
     int nr = 0, nd = s->ndockers, n_ok = 0, n_rej = 0;
+    /* Dedup impossible-input findings per kind of impossibility, not per input. */
+    uint32_t why_sig = hash32(p->why, strlen(p->why), 0);
 
     for (int i = 0; i < nd; i++) {
         const char *name = s->dockers[i].name;
@@ -93,6 +108,11 @@ int oracle_check(struct state *s, const struct buf *input, const char *ext, cons
             add(rs, &nr, 0, "timeout-%s%s", name, "");
         else if (r->st == ST_OK && r->has_score && !isfinite(r->score))
             add(rs, &nr, 0, "badscore-%s%s", name, "");
+        else if (r->st == ST_OK && !p->ok)
+            /* Missing input validation: it reported success for a molecule that cannot
+             * exist, so its score is confident nonsense. Silent wrong answers are harder
+             * to notice downstream than crashes. */
+            add(rs, &nr, why_sig, "noverify-%s%s", name, "");
         n_ok += r->st == ST_OK;
         n_rej += r->st == ST_PARSE_ERROR;
     }
@@ -110,7 +130,8 @@ int oracle_check(struct state *s, const struct buf *input, const char *ext, cons
         add(rs, &nr, sig, "reject%s%s", who, "");
     }
 
-    for (int i = 0; i < nd; i++)
+    /* Divergence oracles: only meaningful if the molecule could exist (see the header). */
+    for (int i = 0; p->ok && i < nd; i++)
         for (int j = i + 1; j < nd; j++) {
             const struct result *a = &res[i], *b = &res[j];
             if (a->st != ST_OK || b->st != ST_OK)
@@ -137,7 +158,7 @@ int oracle_check(struct state *s, const struct buf *input, const char *ext, cons
         s->dup_findings++;
         return 0;
     }
-    save_finding(s, input, ext, res, rs, nr);
+    save_finding(s, input, ext, res, rs, nr, p);
     s->findings++;
     s->last_find_ms = now_ms();
     return 1;

@@ -38,6 +38,8 @@ fuzzer/
         diff-dock-mutate.c  > text-aware mutators (numbers, lines, bytes, splicing)
         diff-dock-run.c     > write input files, run each adapter (with timeout)
         diff-dock-parse.c   > parse adapter output into a result struct
+        diff-dock-plausibility.c > is the input molecule physically possible? gates the
+                              divergence oracles (see below)
         diff-dock-feedback.c> turn results into feature IDs (outcome tuple, buckets, stderr hashes)
         diff-dock-bitmap.c  > novelty map of feature IDs; "new feature" => keep input
         diff-dock-oracle.c  > decide if a divergence is a finding => save to out/<campaign>/findings/
@@ -120,4 +122,25 @@ stderr is kept separately and hashed (after normalization) as a feedback feature
   - bucketed pose RMSD between dockers
   - normalized stderr message hashes
   - atom / pose count mismatches
-- **Oracle** (what is a bug): crash, timeout, accept/reject mismatch, or divergence above a fixed threshold.
+- **Oracle** (what is a bug): crash, timeout, accept/reject mismatch, a docker reporting
+  success for an impossible molecule, or divergence above a fixed threshold.
+
+## Plausibility
+
+The dockers validate syntax, not physics: they assume a preparation pipeline already did the
+chemistry, so an impossible molecule parses fine and runs through all the numeric code.
+`diff-dock-plausibility.c` decides whether an input could exist (finite coordinates in range,
+no overlapping atoms, no atom stranded away from the rest, sane span, balanced PDBQT torsion
+tree). It gates the oracle, not the mutator:
+
+- crash / timeout / badscore / reject: reported either way. A parser must not crash on any
+  input, possible or not, and that is where every bug so far has come from.
+- `noverify-<docker>`: reported *because* the input is impossible and the docker still
+  reported success — missing input validation, a silent wrong answer.
+- score / RMSD divergence: reported only for a possible molecule. There is no correct score
+  for a molecule that cannot exist, so a disagreement about one means nothing.
+
+Every finding records `plausible=yes|no (<why>)`. By default an impossible mutant is re-mutated
+rather than docked, since it costs a full run and can only produce findings the gate discards;
+`-a` runs them anyway for parser hunting, set per campaign by `ALLOW_IMPLAUSIBLE` in
+`campaign.conf`. `-V <file>` prints one file's verdict.

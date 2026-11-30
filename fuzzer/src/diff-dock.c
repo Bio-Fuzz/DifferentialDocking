@@ -9,6 +9,8 @@
 
 volatile int stop_requested;
 
+#define PLAUS_RETRIES 16   /* attempts to mutate into a possible molecule before giving up */
+
 void die(const char *fmt, ...)
 {
     va_list ap;
@@ -65,7 +67,8 @@ static void on_signal(int sig)
 
 /* Run one input through all dockers and evaluate it.
  * Returns 1 if it produced new features (=> worth keeping). */
-static int evaluate(struct state *s, const struct buf *in, const char *ext, struct result *res)
+static int evaluate(struct state *s, const struct buf *in, const char *ext,
+                    struct result *res, const struct plaus *pl)
 {
     char path[PATH_MAX + 32];
     snprintf(path, sizeof path, "%s/.work/input%s", s->out_dir, ext);
@@ -88,13 +91,13 @@ static int evaluate(struct state *s, const struct buf *in, const char *ext, stru
     }
 
     uint32_t feat[MAX_FEATURES];
-    size_t nf = feedback_features(s, res, feat);
+    size_t nf = feedback_features(s, res, pl, feat);
     int fresh = bitmap_add(s->map, feat, nf);
     s->features += fresh;
     if (fresh)
         s->last_new_ms = now_ms();
 
-    oracle_check(s, in, ext, res);
+    oracle_check(s, in, ext, res, pl);
     return fresh > 0;
 }
 
@@ -111,7 +114,16 @@ static void calibrate_seeds(struct state *s)
         if (buf_read_file(&in, e->path) < 0)
             die("cannot read %s", e->path);
         fprintf(stderr, "diff-dock: seed %s\n", e->path);
-        evaluate(s, &in, e->ext, a);
+
+        /* A seed is a real molecule, so it must pass the plausibility check. If it does
+         * not, the check is too strict and would wrongly suppress divergence findings. */
+        struct plaus pl;
+        plausibility_check(&in, e->ext, &pl);
+        if (!pl.ok)
+            warn("seed %s is implausible (%s): the check is too strict, divergence "
+                 "findings will be suppressed", e->path, pl.why);
+
+        evaluate(s, &in, e->ext, a, &pl);
         stats_show(s, a, 1);
 
         char path[PATH_MAX + 32];
@@ -147,11 +159,29 @@ static void fuzz_loop(struct state *s)
         for (int m = 0; m < s->mutants_per_pick && !stop_requested; m++) {
             if (s->max_execs && s->execs >= s->max_execs)
                 break;
-            buf_reserve(&child, parent.len);
-            memcpy(child.d, parent.d, parent.len);
-            child.len = parent.len;
-            mutate(s, &child);
-            if (evaluate(s, &child, ext, res))
+
+            /* By default, keep re-mutating until the molecule is possible: an impossible
+             * one costs a full docking run and can only produce findings the divergence
+             * oracles have to throw away. Since every queue entry is then possible too,
+             * most mutants pass first try. Under -a the first mutant is used as-is,
+             * because impossible input is how parser bugs are found. */
+            struct plaus pl;
+            for (int try = 0; try < PLAUS_RETRIES; try++) {
+                buf_reserve(&child, parent.len);
+                memcpy(child.d, parent.d, parent.len);
+                child.len = parent.len;
+                mutate(s, &child);
+                plausibility_check(&child, ext, &pl);
+                if (pl.ok)
+                    break;
+                s->implausible++;
+                if (!s->require_plausible)
+                    break;
+            }
+            if (!pl.ok && s->require_plausible)
+                continue;   /* this parent keeps producing impossible mutants; move on */
+
+            if (evaluate(s, &child, ext, res, &pl))
                 queue_add(s, &child, ext, parent_id, "new");
             stats_show(s, res, 0);
         }
