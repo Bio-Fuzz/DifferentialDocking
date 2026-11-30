@@ -2,6 +2,10 @@
 # Re-run a finding and show the per-docker results next to the recorded ones.
 #   scripts/triage.sh out/<campaign>/findings/<id>
 # A result that differs from the recorded one means the finding is not reproducible.
+#
+# For a score/rmsd finding, re-run with a deeper search to tell a real divergence from search
+# noise: DD_EXHAUSTIVENESS=32 DD_CPU=16 scripts/triage.sh <finding>. If the gap collapses, the
+# tools did agree and the campaign's exhaustiveness was too low.
 set -uo pipefail
 
 [ $# -eq 1 ] && [ -f "$1/results.txt" ] || { echo "usage: $0 <finding dir>" >&2; exit 2; }

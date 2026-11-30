@@ -3,8 +3,22 @@
 # prints key=value results on stdout, exit 0 unless the adapter itself is broken.
 DOCKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../dockers" && pwd)"
 
-# Determinism: never let OpenMP pick a thread count.
+# Determinism: never let OpenMP pick a thread count. This stays at 1 regardless of DD_CPU,
+# because MEGADOCK's and FRODOCK's threaded reductions are not guaranteed to be reproducible;
+# only the Vina family takes a --cpu we can pin.
 export OMP_NUM_THREADS=1
+
+# Search settings, overridable per campaign (CPU/EXHAUSTIVENESS in campaign.conf) or on the
+# command line (scripts/fuzz.sh --cpu N --exhaustiveness N). Fixed within a campaign, which is
+# what determinism needs: the same values always give the same result, but a different --cpu
+# gives a different (still reproducible) one.
+#
+# Exhaustiveness is the number of independent searches Vina runs from random starting points,
+# not a quality dial, so 8 is upstream's own default and the level at which QVina's agreement
+# with Vina was measured (r=0.967). At 1 each tool gets a single roll of the dice, and the two
+# disagreeing by >3 kcal/mol on a valid molecule is then search noise, not a bug.
+: "${DD_CPU:=1}"
+: "${DD_EXHAUSTIVENESS:=8}"
 
 adapter_die() { echo "adapter: $*" >&2; exit 2; }
 
@@ -37,11 +51,12 @@ report() {
 }
 
 # vina_like <binary>: Vina and its forks (QVina) share the CLI and the output format.
-# Minimal search: exhaustiveness 1, one output mode, fixed seed, one CPU.
+# Fixed seed and one output mode; search depth and CPUs come from DD_EXHAUSTIVENESS/DD_CPU.
 vina_like() {
     local out="$W/out.pdbqt"
-    "$1" --receptor "$REC" --ligand "$LIG" --config "$CFG" \
-        --seed 1 --cpu 1 --exhaustiveness 1 --num_modes 1 --out "$out" >"$W/stdout" 2>"$W/stderr"
+    "$1" --receptor "$REC" --ligand "$LIG" --config "$CFG" --seed 1 \
+        --cpu "$DD_CPU" --exhaustiveness "$DD_EXHAUSTIVENESS" \
+        --num_modes 1 --out "$out" >"$W/stdout" 2>"$W/stderr"
     local st; st=$(status_from_rc $? "$out")
     # Vina echoes the offending input line as " > <line>": drop it, the message is enough.
     grep -v '^ > ' "$W/stderr" >&2

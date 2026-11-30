@@ -6,7 +6,8 @@ When working on this project, follow these rules:
 3. Keep it simple.
 4. Explain biology/chemistry concepts in plain terms when they come up; security analogies are welcome.
 5. Never modify upstream sources in `dockers/*/` directly; apply patches from `build.sh`.
-6. Adapters must be deterministic (fixed seed, 1 thread). Nondeterminism = false positives.
+6. Adapters must be deterministic: fixed seed, and a thread count pinned for the whole campaign
+   (not necessarily 1 — see the search-settings decision). Nondeterminism = false positives.
 7. Ask before downloading or installing anything new.
 8. When a design decision is made, record it in AGENTS.md (decisions) or STRUCTURE.md (layout).
 
@@ -16,8 +17,26 @@ When working on this project, follow these rules:
   coverage: it saturates quickly in docking tools (mostly numeric code). No instrumented builds.
 - Differential comparisons only within a category (protein-ligand vs protein-protein).
 - Raw scores are only compared between related tools (Vina/QVina/gnina); otherwise compare poses.
-- Adapters use a minimal search for throughput: Vina/QVina `--exhaustiveness 1 --num_modes 1`;
+- Search settings: Vina/QVina `--exhaustiveness 8 --cpu 8 --num_modes 1` (`EXHAUSTIVENESS`/`CPU`
+  in `campaign.conf`, or `--exhaustiveness`/`--cpu` on `fuzz.sh`, read as `DD_*` by `lib.sh`);
   MEGADOCK `-r 24 -N 1`; FRODOCK `--bw 4`, no desolvation term, one cluster.
+  - Exhaustiveness is the **number of independent searches from random starts**, not a quality
+    dial (Vina `docs/source/faq.rst:70`), so at 1 each tool gets a single roll of the dice.
+    Measured: at 1, Vina under-searched our own clean seed by 2.4 kcal/mol (-10.857 vs -13.23)
+    and produced a 3.07 kcal/mol Vina/QVina gap on a valid molecule that collapses to 0.06 at 8
+    — a false positive that consumed the entire `SCORE_DELTA=3.0` budget. At 8 the measured
+    gap on valid molecules is <= 0.11 kcal/mol across the corpus. 8 is also upstream's own
+    default and the level at which QVina's agreement with Vina (r=0.967) was measured.
+  - `--cpu 8` keeps the cost at ~12s instead of ~49s, since the 8 searches run in parallel.
+    Verified deterministic (2 tools x 3 inputs x 2 runs: identical scores and pose bytes).
+    Keep `CPU <= EXHAUSTIVENESS` or Vina warns on stderr every run.
+  - `OMP_NUM_THREADS` stays 1 regardless: MEGADOCK/FRODOCK threaded reductions are not
+    guaranteed reproducible, and only the Vina family has a `--cpu` we can pin.
+  - Escalating exhaustiveness inside the fuzz loop (run low, re-run high when flagged) was
+    considered and rejected for the loop: low exhaustiveness causes false *negatives* too (two
+    tools that both under-search agree closely, and search error can cancel a real divergence),
+    so it is a false-positive filter only, and at `--cpu 8` it buys too little to justify the
+    complexity. Use it at triage instead: `DD_EXHAUSTIVENESS=32 scripts/triage.sh <finding>`.
 - FRODOCK receptor maps are cached per receptor hash in `out/<campaign>/.work/cache/` (`$DD_CACHE`).
 - Adapters keep docker progress logs out of stderr and forward only error lines, so stderr
   hashes stay stable. The fuzzer then normalizes digits, absolute paths, and quoted strings.

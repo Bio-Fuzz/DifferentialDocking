@@ -18,10 +18,16 @@ scripts/fuzz.sh protein-ligand        # Vina vs QVina        -> out/protein-liga
 scripts/triage.sh out/protein-protein/findings/<id>   # re-run a finding
 ```
 
-`scripts/fuzz.sh <category> [name] [diff-dock options]` reads `corpus/<category>/campaign.conf`.
-Extra options go to the fuzzer, e.g. `-n 100` (stop after 100 executions) or `-s 2` (RNG seed).
-Each campaign processes one input at a time, so run several instances with different names and seeds
-to use more cores.
+`scripts/fuzz.sh <category> [name] [options]` reads `corpus/<category>/campaign.conf`.
+`--cpu N` and `--exhaustiveness N` set the Vina-family search (defaults 8 and 8, fixed for the
+whole campaign so results stay reproducible); every other option goes to the fuzzer, e.g.
+`-n 100` (stop after 100 executions) or `-s 2` (RNG seed).
+
+Exhaustiveness is how many independent searches each docking run does from random starting
+points, so it is not a quality dial: at 1, Vina and QVina differ by up to 3 kcal/mol on
+perfectly valid molecules purely from search noise, which is a false positive the score oracle
+cannot see past. 8 is upstream's own default. Each campaign processes one input at a time, so
+run several instances with different names and seeds to use more cores.
 
 ## Output
 

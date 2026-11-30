@@ -23,7 +23,7 @@ dockers/                    > docker sources are fetched by build.sh, not commit
         *others TBD*
         build.sh
     *others TBD*
-adapters/                   > one wrapper per docker: fixed seed, 1 thread, minimal search,
+adapters/                   > one wrapper per docker: fixed seed, pinned threads/search depth,
     lib.sh                    prints results in the common format (see below); lib.sh = shared helpers
     vina.sh
     qvina.sh
